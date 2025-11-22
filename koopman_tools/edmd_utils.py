@@ -25,6 +25,8 @@ def edmd(X, Y, dictionary):
     K = np.linalg.pinv(G) @ A
 
     # Compute eigenvalues and eigenvectors of K
+    # w (eigenvalues): A 1-D array containing the eigenvalues of the input matrix a. 
+    # v (eigenvectors): A 2-D array where the columns v[:, i] are the right eigenvectors corresponding to the eigenvalues w[i].
     eigenvalues, eigenvectors = np.linalg.eig(K)
 
     # Approximate continuous-time eigenvalues
