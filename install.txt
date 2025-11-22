@@ -1,0 +1,8 @@
+To create a new Conda environment:
+conda create --name koopman_env python=3.13 numpy scipy
+
+To activate the Conda environment:
+conda activate koopman_env
+
+Install Koopman package:
+pip install -e .

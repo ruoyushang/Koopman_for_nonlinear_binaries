@@ -1,0 +1,29 @@
+[build-system]
+# Use setuptools as the build backend, as it is widely supported and flexible
+requires = ["setuptools>=61.0.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+# The name users will use to install the package (e.g., pip install my-utility-library)
+name = "koopman_tools"
+version = "0.1.0"
+authors = [
+  { name="Ruo-Yu Shang", email="r.y.shang@gmail.com" }, # Update your details here
+]
+description = "A library for Koopman operator analysis."
+readme = "README.md"
+requires-python = ">=3.13"
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Operating System :: OS Independent",
+]
+keywords = ["utility", "math", "tools"]
+# If your package requires other libraries (e.g., pandas, requests), list them here:
+dependencies = [
+    "numpy", "scipy"
+]
+
+# This section tells setuptools where to find the source code packages
+[tool.setuptools.packages.find]
+where = ["."]
+
