@@ -35,3 +35,30 @@ def edmd(X, Y, dictionary):
 
     print("EDMD complete.")
     return eigenvalues, eigenvectors, K
+
+
+def find_best_eigenvector(probability_function, X, eigenvectors):
+
+    n_vectors = eigenvectors.shape[1]
+
+    max_similarity = 0.
+    index = 0
+    for v in range(0,n_vectors):
+        eigenfunction = (X @ eigenvectors[:, v]).real
+
+        eigenfunction_max = np.max((eigenfunction))
+        eigenfunction_min = np.min((eigenfunction))
+        eigenfunction_abs_min = min(abs(eigenfunction_max),abs(eigenfunction_min))
+        eigenfunction = eigenfunction.clip(-eigenfunction_abs_min, eigenfunction_abs_min) / eigenfunction_abs_min
+
+        #est_prob = np.cos(eigenfunction * 0.5*np.pi)
+        est_prob = eigenfunction
+
+        similarity = np.abs(np.inner(probability_function, est_prob))
+        if similarity>max_similarity:
+            max_similarity = similarity
+            index = v
+
+    return index
+
+

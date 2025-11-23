@@ -1,4 +1,5 @@
 import numpy as np
+import pandas as pd
 
 # Helper to compute derivatives using backward finite difference
 def estimate_derivative_backward_finite_difference(X_segment, dt):
@@ -29,3 +30,86 @@ def estimate_derivative_backward_finite_difference(X_segment, dt):
         Xdot_est[0, :] = Xdot_est[1, :] # Or could use forward difference if desired
 
     return Xdot_est
+
+def transition_probability_function(X, threshold=0., interval=5.):
+    """
+    Probability function of state transition.
+
+    Args:
+        X (np.narray): A 1D NumPy array of the time series data.
+        threshold (float): Threshold for transitions.
+
+    Returns:
+        np.narray: A 1D NumPy array of the probability.
+    """
+
+    n_frames = len(X)
+    transition_frame = []
+    transition_sign = []
+
+    for t in range(1,n_frames):
+        y = (X[t]-threshold) * (X[t-1]-threshold)
+        z = X[t]-X[t-1]
+        if y<0.:
+            transition_frame += [t]
+            if z>0.:
+                transition_sign += [1.]
+            else:
+                transition_sign += [-1.]
+
+    P = np.zeros_like(X)
+    for t in range(0,n_frames):
+        for f in range(0,len(transition_frame)):
+            #P[t] += np.exp(-(t-transition_frame[f])**2/interval**2) * transition_sign[f]
+            #if abs(transition_frame[f]-t)<interval and transition_sign[f]==1.:
+            if abs(transition_frame[f]-t)<interval and transition_sign[f]==-1.:
+                P[t] = 1.0
+
+    return P
+
+def read_time_series_data(filepath: str):
+    """
+    Reads time-series data (Time, Flux, Flux Error) from a file and plots
+    the Flux vs. Time, using the Flux Error for vertical error bars.
+
+    The file is assumed to be comma-separated with quoted values and no header.
+
+    Args:
+        filepath (str): The path to the data file (e.g., 'rxte_4u1705.txt').
+    """
+    print(f"Attempting to read data from: {filepath}")
+
+    try:
+        # Load the data using pandas.
+        # We assume the data is comma-separated (sep=',') and has no header (header=None).
+        # We assign explicit names to the three columns for clarity.
+        df = pd.read_csv(
+            filepath,
+            sep=',',
+            header=None,
+            names=['Time', 'Flux', 'Flux_Error'],
+            # Pandas is usually smart enough to handle quoted scientific notation,
+            # but we explicitly convert types just in case.
+        )
+
+        # Convert columns to numeric, using 'coerce' to turn any non-numeric
+        # value (like leftover quotes or labels) into NaN, which we drop next.
+        df['Time'] = pd.to_numeric(df['Time'], errors='coerce')
+        df['Flux'] = pd.to_numeric(df['Flux'], errors='coerce')
+        df['Flux_Error'] = pd.to_numeric(df['Flux_Error'], errors='coerce')
+
+        # Drop rows where the conversion failed
+        df.dropna(inplace=True)
+
+        if df.empty:
+            print("Error: After cleaning, no valid data points remain for plotting.")
+            return
+
+        print(f"Successfully loaded {len(df)} valid data points.")
+
+        return df
+
+    except FileNotFoundError:
+        print(f"Error: The file '{filepath}' was not found. Please ensure it is in the correct directory.")
+    except Exception as e:
+        print(f"An unexpected error occurred: {e}")

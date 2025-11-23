@@ -50,7 +50,8 @@ def generate_duffing_data(params, n_steps, dt=0.5, seed_number=42):
     return x_traj_copy[burn_steps:,0], sol.t[burn_steps:]
 
 
-def lorenz_system(t, xyz, sigma=10, rho=28, beta=8/3):
+#def lorenz_system(t, xyz, sigma=10, rho=28, beta=8/3):
+def lorenz_system(t, xyz, sigma=10, rho=32, beta=8/3):
     """Defines the Lorenz attractor dynamics."""
     x, y, z = xyz
     dxdt = sigma * (y - x)
