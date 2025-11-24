@@ -1,6 +1,6 @@
 import numpy as np
 
-def edmd(X, Y, dictionary):
+def edmd(X, Y, dictionary, lambda_ridge=0):
     """
     Performs the core EDMD computation.
     """
@@ -21,8 +21,8 @@ def edmd(X, Y, dictionary):
     G = (Psi_X.T @ Psi_X) / M
     A = (Psi_X.T @ Psi_Y) / M
 
-    # Compute the finite-dimensional Koopman approximation K
-    K = np.linalg.pinv(G) @ A
+    # Compute the finite-dimensional Koopman approximation K WITH ridge regularization
+    K = np.linalg.solve(G + lambda_ridge * np.eye(Psi_X.shape[1]), A)
 
     # Compute eigenvalues and eigenvectors of K
     # w (eigenvalues): A 1-D array containing the eigenvalues of the input matrix a. 
@@ -35,6 +35,92 @@ def edmd(X, Y, dictionary):
 
     print("EDMD complete.")
     return eigenvalues, eigenvectors, K
+
+def _jacobian_row(dictionary, x_row, h=1e-8):
+    """
+    Helper function for EDMD_WLS.
+    Computes the Jacobian of the dictionary at a single observation point using central finite difference.
+
+    J(x) for one row x: shape (k, d).
+    - k = number of columns (lifted observables) in the dictionary
+    - d = number of columns (observables) in the data (length of time-delay window)
+    """
+    x = x_row.copy()  # (1, d)
+    k = dictionary(x).shape[1]
+    d = x.shape[1]
+    J = np.zeros((k, d), dtype=float)
+
+    # Compute Jacobian using central finite difference
+    for j in range(d):
+        xph = x.copy(); xph[0, j] += h
+        xmh = x.copy(); xmh[0, j] -= h
+        J[:, j] = (dictionary(xph)[0, :] - dictionary(xmh)[0, :]) / (2.0 * h)
+    return J
+
+def edmd_wls(X_data, Y_data, X_data_error, Y_data_error, dictionary, lambda_ridge=0, h = 1e-8):
+    """
+    EDMD with Weighted Least Squares. 
+    For each observation:
+    1. Calculates Jacobian using central finite difference
+    2. Computes optimized trace(J Σ J^T) for propagated weight matrix
+    3. Transform lifted matrices with weights (WLS)
+
+    X_data, Y_data: (n_samples, d)
+    X_data_error, Y_data_error: per-lag std devs, same shape (diagonal Σ_i).
+    dictionary: maps (n_samples, d) -> (n_samples, k)
+    - d = number of columns (observables) in the data (length of time-delay window)
+    - k = number of columns (lifted observables) in the dictionary
+    """
+    # Ensure 2D (if original data isn't time-delay)
+    X = X_data.reshape(-1, 1) if X_data.ndim == 1 else X_data
+    Y = Y_data.reshape(-1, 1) if Y_data.ndim == 1 else Y_data
+    Sx = X_data_error.reshape(-1, 1) if X_data_error.ndim == 1 else X_data_error
+    Sy = Y_data_error.reshape(-1, 1) if Y_data_error.ndim == 1 else Y_data_error
+
+    n, d = X.shape
+    Psi_X = dictionary(X)  # (n, k)
+    Psi_Y = dictionary(Y)  # (n, k)
+    k = Psi_X.shape[1]
+
+    # transformed variances for x and y observations (n total)
+    s_x = np.zeros(n)
+    s_y = np.zeros(n)
+
+    # Calculates transformed variances for each observation
+    for i in range(n):
+        x_i = X[i:i+1, :]
+        y_i = Y[i:i+1, :]
+
+        # Jacobian for observation i
+        Jx = _jacobian_row(dictionary, x_i, h=h)
+        Jy = _jacobian_row(dictionary, y_i, h=h)
+
+        # Optimized computation of trace(J Σ J^T): sum_j σ_j^2 * ||J[:, j]||^2
+        sx2 = (Sx[i, :] ** 2).ravel()
+        sy2 = (Sy[i, :] ** 2).ravel()
+        s_x[i] = np.sum(sx2 * np.sum(Jx * Jx, axis=0))
+        s_y[i] = np.sum(sy2 * np.sum(Jy * Jy, axis=0))
+
+    s = s_x + s_y
+    eps = 1e-15
+    w = 1.0 / (s + eps) # Inverse of total variance in lifted space + tiny constant
+
+    # Normalize weights (helps stability, doesnt affect results as constant factors cancel out)
+    w /= np.median(w)
+
+    # Transform data matrices
+    Wsqrt = np.sqrt(w)[:, None]
+    Xw = Psi_X * Wsqrt
+    Yw = Psi_Y * Wsqrt
+
+    G = Xw.T @ Xw
+    A = Xw.T @ Yw
+
+    # EDMD with ridge regularization
+    K = np.linalg.solve(G + lambda_ridge * np.eye(k), A)
+
+    eigvals, eigvecs = np.linalg.eig(K)
+    return eigvals, eigvecs, K, w
 
 
 def find_best_eigenvector(probability_function, X, eigenvectors):
