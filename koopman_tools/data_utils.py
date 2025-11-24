@@ -118,6 +118,8 @@ def rebin_timeseries(t, y, dy, nbins):
     """
     Rebin unevenly spaced time series to uniform grid with inverse variance weighting. 
     Then standardizes flux (mean=0, std=1) and errors by the same factor. 
+
+    Assumes Gaussian errors. Assumes all data points in a bin are independent estimates of a true underlying flux. 
     
     Parameters
     ----------
