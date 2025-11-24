@@ -113,3 +113,55 @@ def read_time_series_data(filepath: str):
         print(f"Error: The file '{filepath}' was not found. Please ensure it is in the correct directory.")
     except Exception as e:
         print(f"An unexpected error occurred: {e}")
+
+def rebin_timeseries(t, y, dy, nbins):
+    """
+    Rebin unevenly spaced time series to uniform grid with inverse variance weighting. 
+    Then standardizes flux (mean=0, std=1) and errors by the same factor. 
+
+    Assumes Gaussian errors. Assumes all data points in a bin are independent estimates of a true underlying flux. 
+    
+    Parameters
+    ----------
+    t: Time values
+    y: Flux values
+    dy: Flux uncertainties
+    nbins: Number of uniform bins
+        
+    Returns
+    -------
+    t_out: Rebinned time values
+    y_out: Rebinned flux (standardized)
+    dy_out: Rebinned uncertainties (standardized)
+    """
+    # Create uniform grid
+    t_grid = np.linspace(t.min(), t.max(), nbins)
+    
+    # Assign each point to a bin with inverse variance weighting
+    bin_idx = np.digitize(t, t_grid) - 1
+    weights = 1 / dy**2
+    
+    # Filter valid bins
+    valid = (bin_idx >= 0) & (bin_idx < nbins - 1)
+    bin_idx = bin_idx[valid]
+    weights = weights[valid]
+    
+    # Compute weighted sums for each bin
+    n_bins = nbins - 1
+    w_sum = np.bincount(bin_idx, weights=weights, minlength=n_bins)
+    t_sum = np.bincount(bin_idx, weights=t[valid] * weights, minlength=n_bins)
+    y_sum = np.bincount(bin_idx, weights=y[valid] * weights, minlength=n_bins)
+    
+    # Calculate weighted averages for bins containing data
+    has_data = w_sum > 0
+    t_out = t_sum[has_data] / w_sum[has_data]
+    y_out = y_sum[has_data] / w_sum[has_data]
+    dy_out = 1 / np.sqrt(w_sum[has_data])
+    
+    # Standardize flux to zero mean and unit variance
+    y_mean = np.mean(y_out)
+    y_std = np.std(y_out)
+    y_out = (y_out - y_mean) / y_std
+    dy_out = dy_out / y_std
+    
+    return t_out, y_out, dy_out
