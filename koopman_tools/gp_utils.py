@@ -37,6 +37,8 @@ def fit_sliding_window_gpr(t, y, dy, n_samples=5, step_size=120, overlap_factor=
     boundary_list = []
     
     n_steps = len(t) // step_size
+    print(f"Total number of steps: {n_steps}")
+    print("Starting sliding window GP fitting...")
     
     for i in range(n_steps):
         start_idx = i * step_size
