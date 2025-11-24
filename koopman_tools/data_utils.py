@@ -62,7 +62,7 @@ def transition_probability_function(X, threshold=0., interval=5.):
         for f in range(0,len(transition_frame)):
             #P[t] += np.exp(-(t-transition_frame[f])**2/interval**2) * transition_sign[f]
             #if abs(transition_frame[f]-t)<interval and transition_sign[f]==1.:
-            if abs(transition_frame[f]-t)<interval and transition_sign[f]==-1.:
+            if (transition_frame[f]-t)<interval and (transition_frame[f]-t)>0.:
                 P[t] = 1.0
 
     return P
