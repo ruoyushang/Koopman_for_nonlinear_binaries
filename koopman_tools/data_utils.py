@@ -165,3 +165,30 @@ def rebin_timeseries(t, y, dy, nbins):
     dy_out = dy_out / y_std
     
     return t_out, y_out, dy_out
+
+def bin_to_common_grid(df, time_col, flux_col, error_col, bin_edges, bin_centers):
+    df['bin_index'] = np.digitize(df[time_col], bin_edges) - 1
+    
+    binned_data = []
+    for i, bin_center in enumerate(bin_centers):
+        bin_data = df[df['bin_index'] == i]
+        
+        if len(bin_data) > 0:
+            weights = 1 / (bin_data[error_col]**2) # Inverse variance weight
+            weighted_flux = np.sum(bin_data[flux_col] * weights) / np.sum(weights) # Weighted mean for countrate
+            weighted_error = 1 / np.sqrt(np.sum(weights)) # Weighted sD for countrate
+            
+            binned_data.append({
+                'Time': bin_center,
+                'Flux': weighted_flux,
+                'Flux_Error': weighted_error,
+            })
+        else:
+            # Empty bin - fill with NaN: every bin for both LCs should have a "value"
+            binned_data.append({
+                'Time': bin_center,
+                'Flux': np.nan,
+                'Flux_Error': np.nan,
+            })
+    
+    return pd.DataFrame(binned_data)
