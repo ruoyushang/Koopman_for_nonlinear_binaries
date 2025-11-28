@@ -31,21 +31,24 @@ def estimate_derivative_backward_finite_difference(X_segment, dt):
 
     return Xdot_est
 
-def transition_probability_function(X, threshold=0., interval=5.):
+def transition_indicator_function(X, threshold=0., interval=5.):
     """
-    Probability function of state transition.
+    indicator function of state transition.
 
     Args:
         X (np.narray): A 1D NumPy array of the time series data.
         threshold (float): Threshold for transitions.
 
     Returns:
-        np.narray: A 1D NumPy array of the probability.
+        np.narray: A 1D NumPy array of the indicator.
     """
 
     n_frames = len(X)
+    pitch_frame = []
     transition_frame = []
     transition_sign = []
+
+    Xdot = estimate_derivative_backward_finite_difference(X, 1.0)
 
     for t in range(1,n_frames):
         y = (X[t]-threshold) * (X[t-1]-threshold)
@@ -56,14 +59,24 @@ def transition_probability_function(X, threshold=0., interval=5.):
                 transition_sign += [1.]
             else:
                 transition_sign += [-1.]
+        if Xdot[t] * Xdot[t-1]<0.:
+            pitch_frame += [t]
 
     P = np.zeros_like(X)
     for t in range(0,n_frames):
         for f in range(0,len(transition_frame)):
-            #P[t] += np.exp(-(t-transition_frame[f])**2/interval**2) * transition_sign[f]
-            #if abs(transition_frame[f]-t)<interval and transition_sign[f]==1.:
             if (transition_frame[f]-t)<interval and (transition_frame[f]-t)>0.:
                 P[t] = 1.0
+
+    #P = np.zeros_like(X)
+    #for t in range(0,n_frames):
+    #    for f in range(0,len(transition_frame)):
+    #        if f==len(transition_frame)-1:
+    #            if (transition_frame[f]-t)<interval and transition_sign[f]>0.:
+    #                P[t] = 1.0
+    #        else:
+    #            if (transition_frame[f]-t)<interval and (transition_frame[f+1]-t)>interval and transition_sign[f]>0.:
+    #                P[t] = 1.0
 
     return P
 
