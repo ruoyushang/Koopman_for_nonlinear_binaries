@@ -34,6 +34,7 @@ def edmd(X, Y, dictionary, lambda_ridge=0):
     # so we will analyze the discrete-time ones directly.
 
     print("EDMD complete.")
+    print(f"K.shape = {K.shape}")
     return eigenvalues, eigenvectors, K
 
 def _jacobian_row(dictionary, x_row, h=1e-8):
