@@ -7,19 +7,20 @@ from scipy.integrate import solve_ivp
 # alpha & beta: potential shape (alpha < 0, beta > 0 ensures a double-well)
 # gamma: forcing amplitude (chaos appears around γ ≈ 0.2 – 0.4)
 # omega: driving frequency
-def duffing_double_well(t, state, delta=0.2, alpha=-1.2, beta=0.9, gamma=0.3, omega=1.2):
+def duffing_double_well(t, state, delta=0.2, alpha=-1.2, beta=0.9, gamma=0.3, omega=1.2, noise=0.2):
     x, v = state
+    x += noise * np.random.randn()
     dxdt = v
     dvdt = -delta * v - alpha * x - beta * x**3 + gamma * np.cos(omega * t)
     return [dxdt, dvdt]
 
 
-def generate_duffing_data(params, n_steps, dt=0.5, seed_number=42):
+def generate_duffing_data(params, n_steps, dt=0.5, noise_std=0.0, seed_number=42):
     """
     Generates snapshot pairs (X, Y) for the EDMD algorithm.
     """
 
-    burn_steps = 100
+    burn_steps = 1000
 
     print("Generating snapshot data...")
     # Set up initial conditions uniformly distributed in [-2, 2] x [-2, 2]
@@ -39,9 +40,6 @@ def generate_duffing_data(params, n_steps, dt=0.5, seed_number=42):
         t_eval=t_eval,
         dense_output=True
     )
-
-    noise_std = 0.0
-    #noise_std = 0.1
 
     x_traj = sol.y.T
     x_traj_copy = x_traj.copy()

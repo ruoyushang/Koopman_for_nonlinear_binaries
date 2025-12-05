@@ -31,6 +31,82 @@ def estimate_derivative_backward_finite_difference(X_segment, dt):
 
     return Xdot_est
 
+def ROC_curve(true_indicator, pred_indicator, n_intervals=20):
+
+    true_positive = np.array([0. for i in range(n_intervals)])
+    false_positive = np.array([0. for i in range(n_intervals)])
+    true_negative = np.array([0. for i in range(n_intervals)])
+    false_negative = np.array([0. for i in range(n_intervals)])
+
+    for i in range(n_intervals):
+        threshold = 0. + float(i+1)/float(n_intervals)
+        for t in range(0,len(true_indicator)):
+            if true_indicator[t]==1.:
+                if pred_indicator[t]>threshold:
+                    true_positive[i] += 1.
+                else:
+                    false_negative[i] += 1.
+            else:
+                if pred_indicator[t]>threshold:
+                    false_positive[i] += 1.
+                else:
+                    true_negative[i] += 1.
+
+    # true positive rate
+    TPR = true_positive / (true_positive+false_negative)
+
+    # false positive rate
+    FPR = false_positive / (false_positive+true_negative)
+
+    return TPR, FPR
+
+def transition_forecast_function(X, threshold=0., interval=20.):
+    """
+    indicator function of state transition.
+
+    Args:
+        X (np.narray): A 1D NumPy array of the time series data.
+        threshold (float): Threshold for transitions.
+
+    Returns:
+        np.narray: A 1D NumPy array of the indicator.
+    """
+
+    n_frames = len(X)
+    pitch_frame = []
+    transition_frame = []
+    transition_sign = []
+
+    Xdot = estimate_derivative_backward_finite_difference(X, 1.0)
+
+    for t in range(1,n_frames):
+        y = (X[t]-threshold) * (X[t-1]-threshold)
+        z = X[t]-X[t-1]
+        if y<0.:
+            transition_frame += [t]
+            if z>0.:
+                transition_sign += [1.]
+            else:
+                transition_sign += [-1.]
+        if Xdot[t] * Xdot[t-1]<0.:
+            pitch_frame += [t]
+
+    P = np.zeros_like(X)
+    for t in range(0,n_frames):
+        min_nsteps = interval
+        for f in range(0,len(transition_frame)):
+            if transition_sign[f]<0.:
+                continue
+            if (transition_frame[f]-t)<0.: 
+                continue
+            inv_nsteps = 1. / float((transition_frame[f]-t)+1)
+            nsteps = float(transition_frame[f]-t)
+            if nsteps < min_nsteps:
+                min_nsteps = nsteps
+        P[t] = - (min_nsteps - interval) / interval
+
+    return P
+
 def transition_indicator_function(X, threshold=0., interval=5.):
     """
     indicator function of state transition.
@@ -67,16 +143,6 @@ def transition_indicator_function(X, threshold=0., interval=5.):
         for f in range(0,len(transition_frame)):
             if (transition_frame[f]-t)<interval and (transition_frame[f]-t)>0.:
                 P[t] = 1.0
-
-    #P = np.zeros_like(X)
-    #for t in range(0,n_frames):
-    #    for f in range(0,len(transition_frame)):
-    #        if f==len(transition_frame)-1:
-    #            if (transition_frame[f]-t)<interval and transition_sign[f]>0.:
-    #                P[t] = 1.0
-    #        else:
-    #            if (transition_frame[f]-t)<interval and (transition_frame[f+1]-t)>interval and transition_sign[f]>0.:
-    #                P[t] = 1.0
 
     return P
 
