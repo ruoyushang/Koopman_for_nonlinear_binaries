@@ -123,6 +123,18 @@ def edmd_wls(X_data, Y_data, X_data_error, Y_data_error, dictionary, lambda_ridg
     eigvals, eigvecs = np.linalg.eig(K)
     return eigvals, eigvecs, K, w
 
+def step_forward(X, K, nsteps=1):
+
+    # Shape of X = (n_samples, n_features)
+
+    X_now = np.zeros_like(X)
+    X_next = np.zeros_like(X)
+    X_now[:,:] = X[:,:]
+    for t in range(0,nsteps):
+        X_next[:,:] = (X_now @ K)[:,:]
+        X_now[:,:] = X_next[:,:]
+
+    return X_next
 
 def find_best_eigenvector(probability_function, X, eigenvectors):
 

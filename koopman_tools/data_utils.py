@@ -271,3 +271,22 @@ def bin_to_common_grid(df, time_col, flux_col, error_col, bin_edges, bin_centers
             })
     
     return pd.DataFrame(binned_data)
+
+def future_flux_function(X, interval=20.):
+    """
+    indicator function of state transition.
+
+    Args:
+        X (np.narray): A 1D NumPy array of the time series data.
+
+    Returns:
+        np.narray: A 1D NumPy array of the indicator.
+    """
+
+    n_frames = len(X)
+    P = np.zeros((n_frames-interval))
+    for t in range(0,n_frames-interval):
+        P[t] = X[t+interval]
+
+    return P
+

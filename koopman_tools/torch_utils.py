@@ -37,6 +37,21 @@ def create_torch_dataset(data, eigenvectors, indicators):
 
     return torch.tensor(X, dtype=torch.float32), torch.tensor(Y, dtype=torch.float32)
 
+def create_single_torch_dataset(data, eigenvectors):
+
+    # data shape = (samples, features)
+    # eigenvectors shape = (features, modes)
+
+    n_vectors = eigenvectors.shape[1]
+    n_samples = data.shape[0]
+    eigenfunctions = (data @ eigenvectors).real # shape = (samples, modes)
+
+    X = []
+    for i in range(n_samples):
+        X.append(eigenfunctions[i,:])
+
+    return torch.tensor(X, dtype=torch.float32)
+
 def visualize_network_graph(model):
     """
     Draws a neural network graph with lines connecting neurons.
