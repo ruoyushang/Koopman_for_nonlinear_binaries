@@ -284,9 +284,10 @@ def future_flux_function(X, interval=20.):
     """
 
     n_frames = len(X)
-    P = np.zeros((n_frames-interval))
-    for t in range(0,n_frames-interval):
-        P[t] = X[t+interval]
+    P = np.zeros((n_frames-interval,interval))
+    for s in range(0,interval):
+        for t in range(0,n_frames-interval):
+            P[t,s] = X[t+s+1]
 
     return P
 

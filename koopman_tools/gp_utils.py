@@ -4,7 +4,7 @@ from scipy.interpolate import interp1d
 from sklearn.gaussian_process import GaussianProcessRegressor
 from sklearn.gaussian_process.kernels import RBF, WhiteKernel
 
-def fit_sliding_window_gpr(t, y, dy, n_samples=5, step_size=120, overlap_factor=5, min_length_scale=10):
+def fit_sliding_window_gpr(t, y, dy, n_samples=5, step_size=120, overlap_factor=5, length_scale=10):
     """
     Fit Gaussian Process Regressors using a sliding window approach with overlap.
     
@@ -22,8 +22,8 @@ def fit_sliding_window_gpr(t, y, dy, n_samples=5, step_size=120, overlap_factor=
         Number of data points to advance for each window
     overlap_factor : int
         Number of GPs overlapping at each point
-    min_length_scale : float
-        Minimum length scale for the RBF kernel (10 optimal for 4u1705)
+    length_scale : float
+        length scale for the RBF kernel (10 optimal for 4u1705)
         Control the smoothness of
     
     Returns
@@ -37,6 +37,8 @@ def fit_sliding_window_gpr(t, y, dy, n_samples=5, step_size=120, overlap_factor=
     boundary_list = []
     
     n_steps = len(t) // step_size
+    min_length_scale = 0.2*length_scale
+    max_length_scale = 5.0*length_scale
     
     for i in range(n_steps):
         start_idx = i * step_size
@@ -49,8 +51,8 @@ def fit_sliding_window_gpr(t, y, dy, n_samples=5, step_size=120, overlap_factor=
         boundary_list += [[local_t[0], local_t[-1]]]
         
         # Define kernel: RBF + noise term
-        kernel = 1.0 * RBF(length_scale=100.0, 
-                           length_scale_bounds=(min_length_scale, 10000)) + \
+        kernel = 1.0 * RBF(length_scale=length_scale, 
+                           length_scale_bounds=(min_length_scale, max_length_scale)) + \
                WhiteKernel(noise_level=local_dy.mean()**2, 
                            noise_level_bounds=(1e-20, 100))
         gpr = GaussianProcessRegressor(kernel=kernel, 
@@ -61,6 +63,76 @@ def fit_sliding_window_gpr(t, y, dy, n_samples=5, step_size=120, overlap_factor=
         GPR_list.append(gpr)
     
     return GPR_list, boundary_list
+
+def fit_forwarding_gpr(t, y, dy, n_samples=5, window_size=300, min_length_scale=10):
+    """
+    Fit Gaussian Process Regressors using only past data.
+    
+    Parameters
+    ----------
+    t : array-like, shape (n,)
+        Time values
+    y : array-like, shape (n,)
+        Flux values (standardized)
+    dy : array-like, shape (n,)
+        Flux uncertainties (standardized)
+    n_samples : int
+        Number of random restarts for the optimizer
+    window_size : int
+        Number of data points for each window
+    min_length_scale : float
+        Minimum length scale for the RBF kernel (10 optimal for 4u1705)
+        Control the smoothness of
+    
+    Returns
+    -------
+    t_out : array-like, shape (n,)
+        Time values
+    y_out : array-like, shape (n,)
+        Flux values (standardized)
+    dy_out : array-like, shape (n,)
+        Flux uncertainties (standardized)
+    """
+    t_out = []
+    y_out = []
+    dy_out = []
+    
+    for i in range(0, len(t)-window_size):
+        #print (f"processing {i}/{len(t)-window_size}")
+        start_idx = i
+        end_idx = start_idx + window_size
+        
+        local_t = t[start_idx:end_idx].reshape(-1, 1)
+        local_y = y[start_idx:end_idx].reshape(-1, 1)
+        local_dy = dy[start_idx:end_idx]
+        
+        # Define kernel: RBF + noise term
+        kernel = 1.0 * RBF(length_scale=100.0, 
+                           length_scale_bounds=(min_length_scale, 10000)) + \
+               WhiteKernel(noise_level=local_dy.mean()**2, 
+                           noise_level_bounds=(1e-20, 100))
+        gpr = GaussianProcessRegressor(kernel=kernel, 
+                                       alpha=local_dy**2, 
+                                       n_restarts_optimizer=n_samples)
+        gpr.fit(local_t, local_y)
+
+        gpr_y_mean, gpr_y_std = gpr.predict(local_t, return_std=True)
+
+        if i==0:
+            for j in range(len(local_t)):
+                t_out.append(local_t[j])
+                y_out.append(gpr_y_mean[j])
+                dy_out.append(gpr_y_std[j])
+        else:
+            t_out.append(local_t[-1])
+            y_out.append(gpr_y_mean[-1])
+            dy_out.append(gpr_y_std[-1])
+    
+    t_out = np.array(t_out)
+    y_out = np.array(y_out)
+    dy_out = np.array(dy_out)
+
+    return t_out, y_out, dy_out
 
 def compute_window_weights(t_axis, std_pred, boundary, l_factor=0.2):
     """
