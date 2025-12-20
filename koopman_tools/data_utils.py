@@ -138,8 +138,8 @@ def transition_indicator_function(X, threshold=0., interval=5.):
         if Xdot[t] * Xdot[t-1]<0.:
             pitch_frame += [t]
 
-    P = np.zeros_like(X)
-    for t in range(0,n_frames):
+    P = np.zeros(len(X)-interval)
+    for t in range(0,len(X)-interval):
         for f in range(0,len(transition_frame)):
             if (transition_frame[f]-t)<interval and (transition_frame[f]-t)>0.:
                 P[t] = 1.0
