@@ -58,7 +58,7 @@ def _jacobian_row(dictionary, x_row, h=1e-8):
         J[:, j] = (dictionary(xph)[0, :] - dictionary(xmh)[0, :]) / (2.0 * h)
     return J
 
-def edmd_wls(X_data, Y_data, X_data_error, Y_data_error, dictionary, lambda_ridge=0, h = 1e-8):
+def edmd_wls(X_data, Y_data, X_data_error, Y_data_error, dictionary, rank_cut=0, h = 1e-8):
     """
     EDMD with Weighted Least Squares. 
     For each observation:
@@ -118,10 +118,17 @@ def edmd_wls(X_data, Y_data, X_data_error, Y_data_error, dictionary, lambda_ridg
     A = Xw.T @ Yw
 
     # EDMD with ridge regularization
-    K = np.linalg.solve(G + lambda_ridge * np.eye(k), A)
+    # Solve G @ K = A
+    #K = np.linalg.solve(G + lambda_ridge * np.eye(k), A)
+    Ug, sg, VgT = np.linalg.svd(G)
+    Sg_pseudo_inv = np.diag(1 / sg)
+    if rank_cut>0:
+        Sg_pseudo_inv[rank_cut:,rank_cut:] = 0.
+    inv_G = VgT.T @ Sg_pseudo_inv @ Ug.T
+    K = inv_G @ A
 
     eigvals, eigvecs = np.linalg.eig(K)
-    return eigvals, eigvecs, K, w
+    return eigvals, eigvecs, K, G
 
 def step_forward(X, K, nsteps=1):
 
