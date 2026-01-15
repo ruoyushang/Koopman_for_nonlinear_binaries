@@ -12,6 +12,17 @@ Usage:
     python evaluate_causal_forecast.py
 """
 
+# Thread limiting for multiprocessing - must be set BEFORE numpy/torch imports
+# Set _N_WORKERS here; it will be used in the HYPERPARAMETERS section below
+import os
+_N_WORKERS = 8  # Number of parallel workers (set to 1 to disable multiprocessing)
+if _N_WORKERS > 1:
+    os.environ["OMP_NUM_THREADS"] = "1"
+    os.environ["OPENBLAS_NUM_THREADS"] = "1"
+    os.environ["MKL_NUM_THREADS"] = "1"
+    os.environ["VECLIB_MAXIMUM_THREADS"] = "1"  # macOS Accelerate
+    os.environ["NUMEXPR_NUM_THREADS"] = "1"
+
 import numpy as np
 import pandas as pd
 import torch
@@ -48,8 +59,8 @@ HORIZON_LABELS = ['1 week', '2 weeks', '3 weeks', '4 weeks']
 N_EVAL_POINTS = 50
 EVAL_START_FRACTION = 0.33  # Start at 1/3 through dataset
 
-# Parallelization
-N_WORKERS = 12  # M1 Ultra: use ~80% of performance cores
+# Parallelization (set _N_WORKERS at top of file to change)
+N_WORKERS = _N_WORKERS
 
 # GP/EDMD parameters (from notebook)
 BIN_SIZE = 2
@@ -71,6 +82,19 @@ DATA_FILE = "./validation_data/4u1705_combined.txt"
 
 # Output directory
 OUTPUT_DIR = "./results"
+
+# =============================================================================
+# GLOBAL DATA (shared across workers to avoid pickling overhead)
+# =============================================================================
+_SHARED_DATA = {}
+
+def _init_worker(t_raw, y_raw, dy_raw):
+    """Initialize worker with shared data (called once per worker)."""
+    import torch
+    torch.set_num_threads(1)  # Limit PyTorch threading in workers
+    _SHARED_DATA['t_raw'] = t_raw
+    _SHARED_DATA['y_raw'] = y_raw
+    _SHARED_DATA['dy_raw'] = dy_raw
 
 # =============================================================================
 # HELPER FUNCTIONS
@@ -167,12 +191,18 @@ def evaluate_single_point(args):
               -> Hankel matrices -> EDMD_WLS -> train NNs -> predict
 
     Args:
-        args: Tuple of (horizon, eval_mjd, horizon_idx, eval_idx, t_raw, y_raw, dy_raw)
+        args: Tuple of (horizon, eval_mjd, horizon_idx, eval_idx)
+              Data arrays accessed via _SHARED_DATA global (avoids pickling)
 
     Returns:
         dict with predictions, true values, and diagnostics
     """
-    horizon, eval_mjd, horizon_idx, eval_idx, t_raw, y_raw, dy_raw = args
+    horizon, eval_mjd, horizon_idx, eval_idx = args
+
+    # Get data from shared global (set by _init_worker)
+    t_raw = _SHARED_DATA['t_raw']
+    y_raw = _SHARED_DATA['y_raw']
+    dy_raw = _SHARED_DATA['dy_raw']
 
     start_time = time.time()
 
@@ -617,11 +647,11 @@ if __name__ == '__main__':
     print(f"Horizons: {HORIZONS} steps ({HORIZON_LABELS})")
     print(f"Workers: {N_WORKERS}")
 
-    # Create task list
+    # Create task list (just indices, data is shared via initializer)
     tasks = []
     for h_idx, horizon in enumerate(HORIZONS):
         for e_idx, mjd in enumerate(eval_mjds):
-            tasks.append((horizon, mjd, h_idx, e_idx, t_raw, y_raw, dy_raw))
+            tasks.append((horizon, mjd, h_idx, e_idx))  # No data arrays!
 
     total = len(tasks)
     print(f"\nTotal evaluations: {total}")
@@ -633,15 +663,35 @@ if __name__ == '__main__':
     results = []
     start_total = time.time()
 
-    with Pool(N_WORKERS) as pool:
-        for i, result in enumerate(pool.imap(evaluate_single_point, tasks)):
+    if N_WORKERS == 1:
+        # Single worker: run sequentially without Pool (uses full multi-threading)
+        _SHARED_DATA['t_raw'] = t_raw
+        _SHARED_DATA['y_raw'] = y_raw
+        _SHARED_DATA['dy_raw'] = dy_raw
+
+        for i, task in enumerate(tasks):
+            result = evaluate_single_point(task)
             results.append(result)
             h_idx = result['horizon_idx']
             e_idx = result['eval_idx']
             pct = 100 * (i + 1) / total
             status = "OK" if result['success'] else "FAIL"
-            print(f"Horizon {h_idx+1}/4 ({HORIZONS[h_idx]:2d} steps) | "
-                  f"Eval {e_idx+1:2d}/50 | {pct:5.1f}% | {status}")
+            elapsed = time.time() - start_total
+            print(f"[{i+1:3d}/{total}] {pct:5.1f}% | H{h_idx+1} ({HORIZONS[h_idx]:2d}st) E{e_idx+1:2d} | "
+                  f"{status} | {elapsed/60:.1f}m elapsed", flush=True)
+    else:
+        # Multi-process: use Pool with thread limiting (set at script top)
+        with Pool(N_WORKERS, initializer=_init_worker, initargs=(t_raw, y_raw, dy_raw)) as pool:
+            # Use imap_unordered with chunksize=1 for immediate output
+            for i, result in enumerate(pool.imap_unordered(evaluate_single_point, tasks, chunksize=1)):
+                results.append(result)
+                h_idx = result['horizon_idx']
+                e_idx = result['eval_idx']
+                pct = 100 * (i + 1) / total
+                status = "OK" if result['success'] else "FAIL"
+                elapsed = time.time() - start_total
+                print(f"[{i+1:3d}/{total}] {pct:5.1f}% | H{h_idx+1} ({HORIZONS[h_idx]:2d}st) E{e_idx+1:2d} | "
+                      f"{status} | {elapsed/60:.1f}m elapsed", flush=True)
 
     elapsed_total = time.time() - start_total
     print(f"\nTotal time: {elapsed_total/60:.1f} minutes")
