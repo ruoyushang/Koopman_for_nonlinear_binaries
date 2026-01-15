@@ -233,7 +233,8 @@ def rebin_timeseries(t, y, dy, nbins):
     
     # Calculate weighted averages for bins containing data
     has_data = w_sum > 0
-    t_out = t_sum[has_data] / w_sum[has_data]
+    #t_out = t_sum[has_data] / w_sum[has_data]
+    t_out = t_grid[:-1][has_data] # enforcing uniform spacing
     y_out = y_sum[has_data] / w_sum[has_data]
     dy_out = 1 / np.sqrt(w_sum[has_data])
     
