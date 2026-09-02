@@ -1,4 +1,5 @@
 import numpy as np
+import scipy.linalg as la
 
 def edmd(X, Y, dictionary, lambda_ridge=0):
     """
@@ -127,8 +128,9 @@ def edmd_wls(X_data, Y_data, X_data_error, Y_data_error, dictionary, rank_cut=0,
     inv_G = VgT.T @ Sg_pseudo_inv @ Ug.T
     K = inv_G @ A
 
-    eigvals, eigvecs = np.linalg.eig(K)
-    return eigvals, eigvecs, K, G
+    # eigvals, eigvecs = np.linalg.eig(K)
+    eigvals, left_vecs, right_vecs = la.eig(K, left=True, right=True)
+    return eigvals, right_vecs, left_vecs, K, G
 
 def step_forward(X, K, nsteps=1):
 
